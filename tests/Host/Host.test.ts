@@ -2,7 +2,6 @@ import {
   describe, expect, jest, test,
 } from '@jest/globals';
 import { MockServer } from 'jest-mock-server';
-import axios from 'axios';
 import { Host } from '@/Host';
 import { Endpoint, EndpointOptions } from '@/Endpoint';
 
@@ -20,35 +19,19 @@ describe('Create host', () => {
 
     expect(host).toBeInstanceOf(Host);
   });
-  test('use axios instance', () => {
-    const axiosInstance = axios.create();
-
-    const host = Host.create(axiosInstance);
-
-    expect(host).toBeInstanceOf(Host);
-  });
-  test('use axios instance', () => {
-    const axiosInstance = axios.create({
-      headers: {
-        common: {
-          Accept: 'application/json',
-        },
-      },
-    });
-
-    const host = Host.create(axiosInstance);
-    const newHeaders = {
-      Accept: 'application/xml',
+  test('uses injected Fetch and reads updated headers for an existing endpoint', async () => {
+    const fetchRequest: typeof fetch = async (url, init) => {
+      expect(url).toBe('/api/test');
+      expect(new Headers(init.headers).get('Accept')).toBe('application/xml');
+      return Response.json({ ok: true });
     };
+    const host = Host.create({ baseURL: '/api', fetch: fetchRequest }, {
+      Accept: 'application/json',
+    });
+    const endpoint = host.createEndpoint('get', 'test');
+    host.updateHeaders({ Accept: 'application/xml' });
 
-    host.updateHeaders(newHeaders);
-
-    expect(axiosInstance.defaults.headers.common).toHaveProperty('Accept', newHeaders.Accept);
-  });
-  test('error with create, use not string and not axios', () => {
-    // eslint-disable-next-line @typescript-eslint/ban-ts-comment
-    // @ts-expect-error
-    expect(() => Host.create({})).toThrow(Error);
+    await expect(endpoint.request().getResult()).resolves.toMatchObject({ data: { ok: true } });
   });
 });
 
@@ -75,7 +58,7 @@ describe('events', () => {
     const eventHandingCallings = jest.spyOn(eventHandlers, 'handler');
     host.on('error', () => eventHandlers.handler());
 
-    await host.createEndpoint('get', 'ds').request().getResult();
+    await expect(host.createEndpoint('get', 'ds').request().getResult()).rejects.toMatchObject({ status: 404 });
 
     expect(eventHandingCallings).toBeCalled();
   });
@@ -83,7 +66,7 @@ describe('events', () => {
     const eventHandingCallings = jest.spyOn(eventHandlers, 'handler');
     host.on('request', () => eventHandlers.handler());
 
-    await host.createEndpoint('get', 'ds').request().getResult();
+    await expect(host.createEndpoint('get', 'ds').request().getResult()).rejects.toMatchObject({ status: 404 });
 
     expect(eventHandingCallings).toBeCalled();
   });
@@ -113,7 +96,7 @@ describe('events', () => {
     host.on('request', handler);
     host.off('request', handler);
 
-    await host.createEndpoint('get', 'ds').request().getResult();
+    await expect(host.createEndpoint('get', 'ds').request().getResult()).rejects.toMatchObject({ status: 404 });
 
     expect(eventHandingCallings).not.toBeCalled();
   });
@@ -196,5 +179,72 @@ describe('static methods', () => {
 
     expect(headersStatic).toMatchObject(statics);
     expect(headersGetters).toMatchObject(getters);
+  });
+});
+
+describe('direct requests and interceptors', () => {
+  test('runs async interceptors on existing endpoints and direct requests until ejected', async () => {
+    const paths: string[] = [];
+    const fetchRequest: typeof fetch = async (path, init) => {
+      paths.push(String(path));
+      return Response.json({
+        authorization: new Headers(init.headers).get('authorization'),
+      });
+    };
+    const host = Host.create({ baseURL: '/api', fetch: fetchRequest });
+    const endpoint = host.createEndpoint('get', '/items');
+    const requestId = host.useRequestInterceptor(async ({ url, init }) => {
+      const headers = new Headers(init.headers);
+      headers.set('authorization', 'Bearer example');
+      return { url: `${url}?intercepted`, init: { ...init, headers } };
+    });
+    const responseId = host.useResponseInterceptor(async (response) => {
+      const data = await response.json();
+      return Response.json({ ...data, intercepted: true });
+    });
+
+    await expect(endpoint.request().getResult()).resolves.toMatchObject({
+      data: { authorization: 'Bearer example', intercepted: true },
+    });
+    await expect(host.request({ url: '/direct' }).getResult()).resolves.toMatchObject({
+      data: { authorization: 'Bearer example', intercepted: true },
+    });
+    host.ejectRequestInterceptor(requestId);
+    host.ejectResponseInterceptor(responseId);
+    await expect(endpoint.request().getResult()).resolves.toMatchObject({
+      data: { authorization: null },
+    });
+    expect(paths).toEqual(['/api/items?intercepted', '/api/direct?intercepted', '/api/items']);
+  });
+
+  test('allows inspecting HTTP errors before they become RequestFailedException', async () => {
+    const host = Host.create({ fetch: async () => new Response(null, { status: 401 }) });
+    const status = jest.fn();
+    host.useResponseInterceptor((response) => { status(response.status); });
+
+    await expect(host.request({ url: '/private' }).getResult()).rejects.toMatchObject({
+      code: 'ERR_HTTP', status: 401,
+    });
+    expect(status).toHaveBeenCalledWith(401);
+  });
+
+  test('combines the caller signal with cancel on the returned request', async () => {
+    const fetchRequest: typeof fetch = async (_path, init) => (
+      new Promise<Response>((_resolve, reject) => {
+        init.signal.addEventListener('abort', () => reject(init.signal.reason), { once: true });
+      })
+    );
+    const host = Host.create({ fetch: fetchRequest });
+    const controller = new AbortController();
+    const reason = new Error('Page closed');
+    const request = host.request({ url: '/direct', signal: controller.signal });
+    controller.abort(reason);
+    await expect(request.getResult()).rejects.toMatchObject({ code: 'ERR_CANCELED', cause: reason });
+
+    const otherController = new AbortController();
+    const otherRequest = host.request({ url: '/direct', signal: otherController.signal });
+    otherRequest.cancel();
+    await expect(otherRequest.getResult()).rejects.toMatchObject({ code: 'ERR_CANCELED' });
+    expect(otherController.signal.aborted).toBe(false);
   });
 });

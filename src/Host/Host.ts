@@ -1,145 +1,102 @@
-import axios, { AxiosInstance } from 'axios';
 import { Events } from '@/EventsEmitter';
 import { Endpoint } from '@/Endpoint';
 import type { EndpointOptions } from '@/Endpoint/types';
-import type { RequestParams } from '@/Request';
+import { Request } from '@/Request';
+import type { RequestParams, RequestTransport } from '@/Request';
+import type RequestFailedException from '@/Request/Exceptions/RequestFailedException';
 
 import type {
-  HeaderGetter, HeaderStatic, HostEvents, Methods,
+  DirectRequestOptions, FetchOptions, Headers, HostEvents, Methods,
+  RequestInterceptor, ResponseInterceptor,
 } from './types';
-import { Headers } from './types';
 
 class Host {
-  static create(baseURL: string, headers?: Headers): Host;
-  static create(axiosInstance: AxiosInstance, headers?: Headers): Host;
-  static create(
-    baseURLOrAxios: string | AxiosInstance,
-    headers: Headers = {},
-  ) {
-    const { headersStatic, headersGetters } = Host.parseHeaders(headers);
-
-    if (typeof baseURLOrAxios === 'string') {
-      return new Host(axios.create({
-        baseURL: baseURLOrAxios,
-        headers: headersStatic,
-      }), headersGetters);
-    }
-
-    if (baseURLOrAxios.interceptors) {
-      return new Host(baseURLOrAxios, headersGetters);
-    }
-
-    throw new Error(`${baseURLOrAxios} is not allowed for createHost`);
+  static create(baseURL: string | FetchOptions, headers: Headers = {}): Host {
+    if (typeof baseURL === 'string') return new Host({ baseURL }, headers);
+    if (baseURL && typeof baseURL === 'object') return new Host(baseURL, headers);
+    throw new TypeError('Expected a base URL or Fetch options');
   }
 
-  readonly #events = new Events<HostEvents>();
-
-  readonly #axios: AxiosInstance;
-
+  readonly #events = new Events<HostEvents, unknown>();
   readonly #headers: Headers;
+  readonly #requestInterceptors = new Map<number, RequestInterceptor>();
+  readonly #responseInterceptors = new Map<number, ResponseInterceptor>();
+  #nextInterceptorId = 0;
 
-  private constructor(
-    axiosInstance: AxiosInstance,
-    headers: Headers = {},
-  ) {
-    this.#axios = axiosInstance;
-    this.#headers = headers;
-
-    this.#applyHeadersGetter();
-    this.#setEvents();
+  private constructor(private readonly options: FetchOptions, headers: Headers) {
+    this.#headers = { ...headers };
   }
 
   updateHeaders(headers: Headers) {
-    Object.assign(this.#axios.defaults.headers.common, headers);
+    Object.assign(this.#headers, headers);
   }
 
   createEndpoint<RequestType extends RequestParams, ResponseType>(
     method: Methods,
     path: string,
-    { headers, ...options }: EndpointOptions = {
-      dataFormat: 'json',
-      responseFormat: 'json',
-      headers: {},
-    },
+    options?: EndpointOptions,
   ): Endpoint<RequestType, ResponseType> {
-    const preparedHeaders = {
-      ...Host.parseHeaders(this.#headers).headersStatic,
-      ...headers,
-    } as Record<string, HeaderStatic>;
-
-    return Endpoint.create<RequestType, ResponseType>(
-      method,
-      path,
-      { headers: preparedHeaders, ...options },
-      this.#axios,
-    );
+    return Endpoint.create<RequestType, ResponseType>(method, path, options, this.#transport());
   }
 
-  on(event: HostEvents, handler: (event: Error | Record<string, unknown>) => void) {
+  request<ResponseType = unknown>({
+    url, method = 'get', params, data, ...options
+  }: DirectRequestOptions) {
+    return Request.create<ResponseType>({
+      ...options,
+      method,
+      path: url,
+      payload: { data, params },
+    }, this.#transport());
+  }
+
+  useRequestInterceptor(handler: RequestInterceptor): number {
+    const id = this.#nextInterceptorId;
+    this.#nextInterceptorId += 1;
+    this.#requestInterceptors.set(id, handler);
+    return id;
+  }
+
+  ejectRequestInterceptor(id: number): void {
+    this.#requestInterceptors.delete(id);
+  }
+
+  useResponseInterceptor(handler: ResponseInterceptor): number {
+    const id = this.#nextInterceptorId;
+    this.#nextInterceptorId += 1;
+    this.#responseInterceptors.set(id, handler);
+    return id;
+  }
+
+  ejectResponseInterceptor(id: number): void {
+    this.#responseInterceptors.delete(id);
+  }
+
+  #transport(): RequestTransport {
+    return {
+      ...this.options,
+      headers: () => this.#headers,
+      requestInterceptors: () => [...this.#requestInterceptors.values()],
+      responseInterceptors: () => [...this.#responseInterceptors.values()],
+      onRequest: (details) => this.#events.emit('request', details),
+      onSuccess: (response) => this.#events.emit('success', response),
+      onError: (error: RequestFailedException) => this.#events.emit('error', error),
+    };
+  }
+
+  on(event: HostEvents, handler: (event: unknown) => void) {
     this.#events.on(event, handler);
   }
 
-  off(event: HostEvents, handler: (event: Error | Record<string, unknown>) => void) {
+  off(event: HostEvents, handler: (event: unknown) => void) {
     this.#events.off(event, handler);
   }
 
-  #applyHeadersGetter() {
-    const headersGetters = Object.entries(Host.parseHeaders(this.#headers).headersGetters);
-
-    this.#axios.interceptors.request.use((config) => {
-      for (let i = 0; i < headersGetters.length; i += 1) {
-        const header = headersGetters[i];
-        const [key, getter] = header;
-
-        config.headers.set(key, (getter as HeaderGetter)());
-      }
-
-      return config;
-    });
-  }
-
-  #setEvents() {
-    this.#axios.interceptors.request.use(
-      (config) => {
-        this.#events.emit('request', config);
-
-        return config;
-      },
-      (error) => {
-        this.#events.emit('error', error);
-
-        return error;
-      },
-    );
-
-    this.#axios.interceptors.response.use(
-      (response) => {
-        this.#events.emit('success', response);
-
-        return response;
-      },
-      (error) => {
-        this.#events.emit('error', error);
-
-        return error;
-      },
-    );
-  }
-
   static parseHeaders(headers: Headers) {
-    const headersEntries = Object.entries(headers);
-
-    const headersStatic = Object.fromEntries(
-      headersEntries.filter(([, value]) => typeof value === 'string'),
-    );
-
-    const headersGetters = Object.fromEntries(
-      headersEntries.filter(([, value]) => typeof value === 'function'),
-    );
-
+    const entries = Object.entries(headers);
     return {
-      headersStatic,
-      headersGetters,
+      headersStatic: Object.fromEntries(entries.filter(([, value]) => typeof value !== 'function')),
+      headersGetters: Object.fromEntries(entries.filter(([, value]) => typeof value === 'function')),
     };
   }
 }

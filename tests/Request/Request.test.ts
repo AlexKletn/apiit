@@ -1,7 +1,6 @@
 import {
   describe, expect, jest, test,
 } from '@jest/globals';
-import axios from 'axios';
 import { MockServer } from 'jest-mock-server';
 import { Request } from '@/Request';
 import RequestFailedException from '@/Request/Exceptions/RequestFailedException';
@@ -11,7 +10,7 @@ describe('Request', () => {
     expect(() => Request.create({
       method: 'get',
       path: 'test',
-    }, axios.create()).getResult().catch(() => {})).not.toThrow();
+    }).getResult().catch(() => {})).not.toThrow();
   });
 });
 
@@ -37,7 +36,7 @@ describe('Send request', () => {
     const request = Request.create({
       method: 'get',
       path: 'success',
-    }, axios.create({ baseURL: server.getURL().href }));
+    }, { baseURL: server.getURL().href });
 
     await expect(request.getResult()).resolves.not.toBeNull();
   });
@@ -51,7 +50,7 @@ describe('Send request', () => {
     const request = Request.create({
       method: 'get',
       path: 'success',
-    }, axios.create({ baseURL: server.getURL().href }));
+    }, { baseURL: server.getURL().href });
 
     await expect(request).resolves.not.toBeNull();
   });
@@ -64,22 +63,22 @@ describe('Send request', () => {
       id: '69',
     };
 
-    server.get('/su')
+    server.post('/su')
       .mockImplementationOnce((ctx) => {
         ctx.status = 200;
         ctx.body = {
-          data: ctx.request.body,
+          data: (ctx.request as typeof ctx.request & { body?: unknown }).body,
           params: ctx.request.query,
         };
       });
 
     const request = Request.create({
-      method: 'get',
+      method: 'post',
       path: 'su',
       payload: {
         data, params,
       },
-    }, axios.create({ baseURL: server.getURL().href }));
+    }, { baseURL: server.getURL().href });
 
     await request.getResult().then((response) => {
       expect(response.data).toMatchObject({ data, params });
@@ -103,7 +102,7 @@ describe('Send request', () => {
       method: 'get',
       path: 'success',
       headers,
-    }, axios.create({ baseURL: server.getURL().href }));
+    }, { baseURL: server.getURL().href });
 
     await request.getResult().then((response) => {
       expect(response.data).toMatchObject(headers);
@@ -125,7 +124,7 @@ describe('Send request', () => {
       .create({
         method: 'get',
         path: 'error',
-      }, axios.create({ baseURL: server.getURL().href }));
+      }, { baseURL: server.getURL().href });
 
     await request.getResult().catch((e) => {
       expect(e.data).toMatchObject(errors);
@@ -150,7 +149,7 @@ describe('Send request', () => {
       .create({
         method: 'get',
         path: 'error',
-      }, axios.create({ baseURL: server.getURL().href }));
+      }, { baseURL: server.getURL().href });
 
     await request.catch((e) => {
       expect(e.data).toMatchObject(errors);
@@ -165,7 +164,7 @@ describe('Send request', () => {
       .create({
         method: 'get',
         path: 'error',
-      }, axios.create({ baseURL: server.getURL().href }));
+      }, { baseURL: server.getURL().href });
 
     request.cancel();
 
@@ -207,7 +206,7 @@ describe('Request events', () => {
     const request = Request.create({
       method: 'get',
       path: 'success',
-    }, axios.create({ baseURL: server.getURL().href }));
+    }, { baseURL: server.getURL().href });
 
     request.on('load', handler);
     await request.getResult();
@@ -221,7 +220,7 @@ describe('Request events', () => {
     const request = Request.create({
       method: 'get',
       path: 'error',
-    }, axios.create({ baseURL: server.getURL().href }));
+    }, { baseURL: server.getURL().href });
 
     request.on('error', handler);
     await request.getResult().catch(() => {});
@@ -235,7 +234,7 @@ describe('Request events', () => {
     const request = Request.create({
       method: 'get',
       path: 'error',
-    }, axios.create({ baseURL: server.getURL().href }));
+    }, { baseURL: server.getURL().href });
 
     await request.getResult().catch(() => {});
 
@@ -245,5 +244,52 @@ describe('Request events', () => {
     await request.getResult().catch(() => {});
 
     expect(handler).toBeCalledTimes(0);
+  });
+});
+
+describe('Fetch transport', () => {
+  test('preserves the cause when a network failure has no response', async () => {
+    const cause = new TypeError('Network unavailable');
+    const request = Request.create({ method: 'get', path: '/items' }, {
+      fetch: async () => { throw cause; },
+    });
+
+    await expect(request.getResult()).rejects.toMatchObject({
+      code: 'ERR_NETWORK', cause, status: undefined,
+    });
+  });
+
+  test('reports received bytes while reading a response', async () => {
+    const request = Request.create({ method: 'get', path: '/items' }, {
+      fetch: async () => new Response('{"ok":true}', {
+        headers: { 'content-length': '11' },
+      }),
+    });
+    const progress = jest.fn();
+    request.on('progress:download', progress);
+
+    await expect(request.getResult()).resolves.toMatchObject({ data: { ok: true } });
+    expect(progress).toHaveBeenLastCalledWith(expect.objectContaining({
+      loaded: 11, total: 11, progress: 1, download: true,
+    }));
+  });
+
+  test('passes FormData through so Fetch sets the multipart boundary', async () => {
+    const form = new FormData();
+    form.append('name', 'document');
+    const request = Request.create({
+      method: 'post',
+      path: 'https://example.test/files',
+      payload: { data: form },
+    }, {
+      fetch: async (url, init) => {
+        const outgoing = new globalThis.Request(url, init);
+        expect(outgoing.headers.get('content-type')).toContain('multipart/form-data; boundary=');
+        expect((await outgoing.formData()).get('name')).toBe('document');
+        return Response.json({ ok: true });
+      },
+    });
+
+    await expect(request.getResult()).resolves.toMatchObject({ data: { ok: true } });
   });
 });

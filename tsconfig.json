@@ -2,7 +2,7 @@
   "compileOnSave": true,
   "compilerOptions": {
     "target": "es2022",
-    "lib": [ "es2015", "dom" ],
+    "lib": [ "es2022", "dom", "dom.iterable" ],
     "removeComments": true,
     "outDir": "./lib",
     "sourceMap": true,

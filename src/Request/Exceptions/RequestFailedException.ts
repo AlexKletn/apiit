@@ -1,10 +1,10 @@
-import { Headers, Methods } from '@/Host';
+import type { Headers, Methods } from '@/Host';
 
 interface RequestFailedExceptionOptions {
-  status: number;
+  status: number | undefined;
   data: unknown;
   code: string;
-  isCanceled?: boolean;
+  cause?: unknown;
 
   response: {
     headers: Headers;
@@ -18,7 +18,7 @@ interface RequestFailedExceptionOptions {
 }
 
 class RequestFailedException extends Error {
-  status: number;
+  status: number | undefined;
   code: string;
   data: unknown;
   response: {
@@ -32,9 +32,9 @@ class RequestFailedException extends Error {
   };
 
   constructor({
-    status, data, response, request, code,
+    status, data, response, request, code, cause,
   }: RequestFailedExceptionOptions) {
-    super(`Request error with code ${status}`);
+    super(status === undefined ? code : `Request failed with HTTP ${status}`, { cause });
 
     this.status = status;
     this.code = code;

@@ -2,3 +2,5 @@ lib/
 node_modules/
 .idea
 .manual
+
+/NOTES.local.md
