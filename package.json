@@ -1,9 +1,7 @@
 {
   "name": "apiit",
   "version": "0.1.1",
-  "description": "API integration tool - Library for creating an organized API layer",
-  "main": "./lib/lib.js",
-  "types": "./lib/lib.d.ts",
+  "description": "Typed API endpoints with pluggable protocol executors",
   "keywords": [
     "api",
     "api-layer",
@@ -18,12 +16,13 @@
   },
   "homepage": "https://apiit.obscur.space",
   "scripts": {
-    "build": "tsc -p tsconfig.build.json && resolve-tspaths",
-    "build:watch": "tsc -w",
-    "build:docs": "typedoc && typedoc-json-parser --json ./docs/api.json"
+    "build": "tsc -p tsconfig.build.json",
+    "build:watch": "tsc -p tsconfig.build.json -w",
+    "build:docs": "typedoc",
+    "test:package": "node tests/Package/verify-package.mjs"
   },
   "files": [
-    "lib"
+    "dist"
   ],
   "author": "AlexKletn",
   "license": "MIT License",
@@ -41,15 +40,36 @@
     "eslint-config-airbnb-typescript": "^17.1.0",
     "husky": "^8.0.3",
     "jest": "^29.7.0",
-    "jest-mock-server": "^0.1.0",
-    "resolve-tspaths": "^0.8.17",
     "ts-jest": "^29.1.1",
     "typedoc": "^0.25.4",
-    "typedoc-json-parser": "^9.0.1",
-    "typedoc-plugin-markdown": "^3.17.1",
     "typescript": "^5.2.2"
   },
-  "dependencies": {
-    "mitt": "^3.0.1"
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./core": {
+      "types": "./dist/core/index.d.ts",
+      "import": "./dist/core/index.js"
+    },
+    "./http": {
+      "types": "./dist/http/index.d.ts",
+      "import": "./dist/http/index.js"
+    },
+    "./http/fetch": {
+      "types": "./dist/http/adapters/fetch/index.d.ts",
+      "import": "./dist/http/adapters/fetch/index.js"
+    },
+    "./streams": {
+      "types": "./dist/streams/index.d.ts",
+      "import": "./dist/streams/index.js"
+    },
+    "./testing": {
+      "types": "./dist/testing/index.d.ts",
+      "import": "./dist/testing/index.js"
+    }
   }
 }

@@ -4,3 +4,4 @@ node_modules/
 .manual
 
 /NOTES.local.md
+/dist/

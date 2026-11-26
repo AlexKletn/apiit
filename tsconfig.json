@@ -2,23 +2,29 @@
   "compileOnSave": true,
   "compilerOptions": {
     "target": "es2022",
-    "lib": [ "es2022", "dom", "dom.iterable" ],
+    "lib": [
+      "es2022",
+      "dom",
+      "dom.iterable"
+    ],
     "removeComments": true,
     "outDir": "./lib",
     "sourceMap": true,
     "module": "NodeNext",
     "moduleResolution": "nodenext",
-    "baseUrl": "./src",
+    "baseUrl": ".",
     "declaration": true,
     "allowSyntheticDefaultImports": true,
     "esModuleInterop": true,
     "skipLibCheck": true,
-    "paths": {
-      "@/*": [
-        "./*"
-      ]
-    }
+    "rootDir": "."
   },
-  "include": ["src/**/*", "tests/**/*", "release.config.js"],
-  "exclude": ["node_modules", ".manual"]
+  "include": [
+    "src/**/*.ts",
+    "tests/**/*.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    ".manual"
+  ]
 }

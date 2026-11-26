@@ -1,4 +1,15 @@
 {
   "extends": "./tsconfig",
-  "exclude": ["tests/**/*", "release.config.js"]
+  "compilerOptions": {
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "strict": true,
+    "rootDir": "src",
+    "noEmitOnError": true,
+    "outDir": "dist",
+    "removeComments": false
+  },
+  "include": [
+    "src/**/*.ts"
+  ]
 }

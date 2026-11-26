@@ -1,73 +1,140 @@
 # Apiit
 
-TypeScript library for declaring client HTTP endpoints over the platform Fetch API.
-Use it in modern browsers and runtimes with Fetch, including Node.js 18+.
+Apiit is a TypeScript toolkit for declaring client API operations. Bind a Host to
+an executor, declare endpoints, and call them with typed input. The HTTP executor
+uses Fetch by default and accepts a custom transport.
 
 ```ts
-import { createHost } from 'apiit';
+import { host } from 'apiit';
+import { http, json } from 'apiit/http';
 
-const api = createHost('/api');
-const user = api.createEndpoint<{ id: string }, { name: string }>('get', '/users/:id');
-const { data } = await user.request({ id: '42' });
+const api = host(http({ baseURL: '/api' }));
+const getUser = api.endpoint({
+  method: 'GET',
+  path: '/users/:id',
+  response: json<{ name: string }>(),
+});
+
+const user = await getUser({ id: '42' });
 ```
 
-`createHost({ baseURL, fetch, credentials }, headers)` accepts an injected Fetch
-function and Fetch credentials mode. Credentials default to `same-origin`.
-Relative URLs work in browsers. Use an absolute base URL in Node.js.
+A path parameter occupies a complete segment, such as `/users/:id`. Its
+name and required input field are inferred from the path. A query string or
+fragment in the declaration stays literal.
 
-Requests start immediately and support `await`, `getResult()`, `cancel()`,
-and download progress through `progress:download` and `progress`.
-The total may be unavailable. Fetch does not expose standard upload progress events.
-Use `dataFormat: 'form-data'` for multipart or `dataFormat: 'string'` with a
-string in `payload.body`. Fetch sets the multipart boundary when the request
-does not specify a Content-Type header.
+Use an absolute base URL in Node.js. The package ships native ES modules and
+TypeScript declarations.
 
-HTTP failures reject with an error that includes the status, parsed response body,
-and response headers. Network failures and cancellation preserve the original
-cause and use `ERR_NETWORK` and `ERR_CANCELED`, respectively.
+Declare endpoints with plain objects. Apiit snapshots and freezes nested plain
+objects and arrays. Callbacks and protocol objects, such as a codec implemented
+as a class instance, are kept by reference and retain their own state.
 
-## Direct requests and cancellation
+For methods with a request body, the default body contains the input fields
+left after path, query, and header mapping. Set `bodyFrom: 'input'` to encode
+the entire input or `bodyFrom: { field: 'items' }` to encode one field.
+Use `select(input)` for a custom transformation and `body` to choose the codec.
+
+Use `httpCodec({ encode, decode })` for a custom format with separately typed
+input and output. The decoder receives an `HttpResponse`; for example, use
+`text().decode(response)` to read its body as text.
+
+For the default JSON codecs, you can declare an endpoint with
+`api.endpoint<Input, Output>({ method, path })`. The types describe the
+application contract. Pass a validator to `json(validate)` to check the decoded
+value. A validator failure is reported as `validation`, with the original
+error in `cause`.
+
+## Execution
+
+Calling an endpoint starts an execution in the next microtask. Await the
+execution to get its result. Call `execution.cancel(reason)` or pass
+`{ signal, timeout }` as the second argument. Timeout is in milliseconds.
+
+A streaming result can become available while the operation is still running.
+Await `execution.completed` for full completion.
 
 ```ts
-const controller = new AbortController();
+import { ndjson } from 'apiit/http';
 
-const request = api.request({
-  url: '/items',
-  method: 'post',
-  data: [{ name: 'First item' }],
-  signal: controller.signal,
+const tokens = api.endpoint({
+  method: 'GET',
+  path: '/tokens',
+  response: ndjson<{ text: string }>(),
 });
 
-controller.abort(); // request.cancel() also cancels this request.
+const execution = tokens();
+for await (const token of execution) {
+  console.log(token.text);
+}
+await execution.completed;
 ```
 
-Endpoints accept a signal as the third argument, either by itself or as
-`{ signal, body }`. The explicit body can be a JSON array, string, Blob or
-FormData. It takes precedence over the endpoint's default body builder.
-A function passed as `dataFormat` receives the remaining body fields after
-path and query parameters have been removed. Use `paramsSerializer` on an
-endpoint or direct request to override the default query encoding.
-Combining an external signal with `cancel()` uses `AbortSignal.any()`.
+NDJSON and SSE cap unfinished text records at 1,048,576 UTF-16 code units by
+default. Pass `{ maxRecordCodeUnits }` as the second argument to either codec
+to adjust the limit. An oversized record fails the stream and execution.
 
-## Interceptors
+Call `await api.dispose()` to cancel active work and release resources owned by
+the Host. Use `json<T>()` to specify a compile-time type. For runtime validation,
+supply a codec that validates the decoded data.
+
+Supplied HTTP transports are shared by default. Pass
+`http({ transport, transportOwnership: 'host' })` for a dedicated transport.
+The Host calls its `dispose()` after pending exchanges and their cleanup settle.
+Use a dedicated executor and transport for each owning Host.
+
+Declare `fullDuplex: true` for an HTTP endpoint that needs simultaneous upload
+and download. Supply a streaming body and response codec, and a transport
+that advertises full duplex. The transport returns a `requestCompleted`
+promise and settles it when the upload finishes or the request is aborted.
+The response stream can close before the upload, and `execution.completed`
+waits for both directions.
+
+For a transport that supports response trailers, declare `trailers: true`
+and read `await execution.trailers` after consuming the response body.
+`execution.completed` waits for the trailers. The transport settles its
+trailers promise when the headers arrive or the exchange is aborted.
+
+## Migrating from Apiit 1.x
+
+Import `host` from `apiit` and HTTP features from `apiit/http`. Use a native
+ESM import in Node.js or an ESM-aware TypeScript build. Any Axios-specific
+configuration belongs in a custom transport if your application still needs it.
+
+| Apiit 1.x | Apiit 2.0 |
+| --- | --- |
+| `createHost(baseURL, headers)` | `host(http({ baseURL, headers }))` |
+| `host.createEndpoint(method, path, options)` | `host.endpoint({ method, path, ...options })` |
+| `endpoint.request(input)` and `request.getResult()` | `endpoint(input)` and `await execution` |
+| `(await request).data` | `await execution` returns decoded data directly |
+| `queryParamsKeys: ['notify']` | `query: { notify: true }` |
+| `dataFormat: 'form-data'` | `body: formData()` with a FormData input |
+| `responseFormat: 'text'` | `response: text()` |
+| `request.on('load', handler)` | `execution.on('completed', handler)` or `await execution.completed` |
+
+Parameters named in the path are still extracted from the input. Move explicitly
+mapped query fields into `query`. Fields left over become query parameters for
+GET and HEAD, and the body for methods that allow one. For a one-off operation,
+call `api(definition, input, options)`.
+
+Use HTTP middleware for request-specific headers. For example, this setup reads
+the current token each time it sends a request.
 
 ```ts
-const requestInterceptor = api.useRequestInterceptor(async ({ url, init }) => {
-  const headers = new Headers(init.headers);
-  headers.set('authorization', `Bearer ${await getToken()}`);
-  return { url, init: { ...init, headers } };
-});
-
-const responseInterceptor = api.useResponseInterceptor((response) => {
-  if (response.status === 401) onUnauthorized();
-});
-
-api.ejectRequestInterceptor(requestInterceptor);
-api.ejectResponseInterceptor(responseInterceptor);
+const api = host(http({
+  baseURL: '/api',
+  middleware: [async (request, next) => {
+    const headers = new Headers(request.headers);
+    headers.set('authorization', `Bearer ${await getToken()}`);
+    return next({ ...request, headers });
+  }],
+}));
 ```
 
-Interceptors run in registration order and can return a replacement request or
-response. Returning nothing keeps the current value. Response interceptors
-receive the Fetch response before its body is read, including HTTP errors.
-Clone the response before reading its body if it should still be available
-to Apiit.
+Check HTTP status failures with `isHttpError(error)` from `apiit/http`. The error
+exposes `status`, `headers`, and `data`. Use `response: raw()` when the response
+itself is the result and your application will consume the body. For progress,
+subscribe to `progress:download`. Transports with upload progress also report
+`progress:upload`. Both events provide byte counts in `loaded` and, when known,
+`total`. The default Fetch adapter reports download progress.
+
+The [2.0 specification](docs/apiit-2.0-api.md) describes the broader design.
