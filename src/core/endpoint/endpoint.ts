@@ -24,20 +24,22 @@ export type Endpoint<D, C extends EndpointTypes, H> = {
   readonly metadata: Readonly<Record<PropertyKey, unknown>>;
 } & Readonly<C['endpoint']>;
 
-export type ExplicitEndpointFactory<D extends object, F extends EndpointTypes, X extends object> =
-  F extends { readonly explicitDefinition: infer Declaration extends D }
-    ? <Input, Output>(definition: Declaration & DefinitionOptions) => Endpoint<
-  Declaration & DefinitionOptions,
-  Omit<Contract<F, Declaration>, 'input' | 'output'> & {
-    readonly input: Input; readonly output: Output;
-  },
-  Host<D, F, X>
-  >
-    : unknown;
+export type ExplicitEndpointFactory<
+  D extends object, F extends EndpointTypes, X extends object, Owner = Host<D, F, X>,
+> = F extends { readonly explicitDefinition: infer Declaration extends D }
+  ? <Input, Output>(definition: Declaration & DefinitionOptions) => Endpoint<
+Declaration & DefinitionOptions,
+Omit<Contract<F, Declaration>, 'input' | 'output'> & {
+  readonly input: Input; readonly output: Output;
+},
+Owner
+>
+  : unknown;
 
-export type EndpointFactory<D extends object, F extends EndpointTypes, X extends object> =
-  (<const T extends D & DefinitionOptions>(definition: T & Contract<F, T>['validation']) =>
-  Endpoint<T, Contract<F, T>, Host<D, F, X>>) & ExplicitEndpointFactory<D, F, X>;
+export type EndpointFactory<
+  D extends object, F extends EndpointTypes, X extends object, Owner = Host<D, F, X>,
+> = (<const T extends D & DefinitionOptions>(definition: T & Contract<F, T>['validation']) =>
+Endpoint<T, Contract<F, T>, Owner>) & ExplicitEndpointFactory<D, F, X, Owner>;
 
 export function createEndpoint<
   D extends object,
@@ -53,11 +55,14 @@ export function createEndpoint<
     options: ExecutionOptions | undefined,
     middleware: readonly Middleware[] | undefined,
   ) => Operation<Contract<F, T>>,
+  inheritedMiddleware?: readonly Middleware[],
 ) {
   const declared = snapshotDefinition(definition);
   const prepared = executor.prepare<T>(declared);
+  const middleware = inheritedMiddleware
+    ? [...inheritedMiddleware, ...declared.middleware ?? []] : declared.middleware;
   const call = (input: Contract<F, T>['input'], options?: ExecutionOptions) => (
-    invoke({ prepared }, input, options, declared.middleware)
+    invoke({ prepared }, input, options, middleware)
   );
   Object.defineProperties(call, {
     definition: { value: declared },

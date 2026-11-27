@@ -1,4 +1,4 @@
-type Pathname<Path extends string> = Path extends `${infer Before}#${string}`
+export type Pathname<Path extends string> = Path extends `${infer Before}#${string}`
   ? Pathname<Before>
   : Path extends `${infer Before}?${string}` ? Before : Path;
 

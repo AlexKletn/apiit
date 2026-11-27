@@ -15,6 +15,14 @@
     "ProtocolEvent",
     "ProtocolErrorCheck",
     "RequiredExtensions",
-    "ExecutionExtensionFactory"
+    "ExecutionExtensionFactory",
+    "ComposedScope",
+    "EffectiveDefinition",
+    "LocalDefinition",
+    "ExplicitScopedFactory",
+    "HttpExecutor",
+    "HttpScopeContext",
+    "ScopedHttpDefinition",
+    "ComposedHttpScope"
   ]
 }

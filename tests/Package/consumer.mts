@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import { host } from 'apiit';
 import { ExecutionError } from 'apiit/core';
 import type {
-  Contract, EndpointTypes, Execution, ExecutionContext, Executor, PreparedEndpoint,
+  Contract, EndpointTypes, Execution, ExecutionContext, Executor, PreparedEndpoint, ScopeTypes,
 } from 'apiit/core';
 import { boolean, http, httpCodec, json, ndjson, raw, text } from 'apiit/http';
 import { fetchTransport } from 'apiit/http/fetch';
@@ -267,3 +267,97 @@ if (false) {
   });
   selectNumber({ value: '42' });
 }
+
+const scopedApi = host(http({
+  baseURL: 'https://example.test',
+  transport: fetchTransport(async (input) => {
+    assert.equal(input, 'https://example.test/projects/42/docs/10?active=true');
+    return Response.json({ title: 'Scope' });
+  }),
+}));
+const documents = scopedApi
+  .scope({ path: '/projects/:projectId/' })
+  .scope({ path: '/docs', query: { active: boolean() } });
+const documentDefinition = {
+  method: 'GET', path: '/:documentId', response: json<{ title: string }>(),
+} as const;
+const getDocument = documents.endpoint(documentDefinition);
+const effectivePath: '/projects/:projectId/docs/:documentId' = getDocument.definition.path;
+assert.equal(getDocument.path, effectivePath);
+assert.equal(getDocument.host, scopedApi);
+const documentInput = { projectId: '42', documentId: 10, active: true };
+const document: { title: string } = await getDocument(documentInput);
+assert.deepEqual(document, { title: 'Scope' });
+assert.deepEqual(await documents(documentDefinition, documentInput), document);
+const listDocuments = documents.endpoint<{ filter?: string }, string[]>({ method: 'GET' });
+
+if (false) {
+  // @ts-expect-error The inherited projectId is required.
+  getDocument({ documentId: 10, active: true });
+  // @ts-expect-error The endpoint's documentId is required.
+  getDocument.buildUrl({ projectId: '42', active: true });
+  // @ts-expect-error Inherited query validators also affect direct calls.
+  documents(documentDefinition, { projectId: '42', documentId: 10, active: 'true' });
+  // @ts-expect-error Explicit input still includes inherited HTTP parameters.
+  listDocuments({ filter: 'drafts' });
+  const listed: string[] = await listDocuments({ projectId: '42', active: true });
+  // @ts-expect-error Endpoint fields are not valid scope options.
+  scopedApi.scope({ method: 'GET' });
+  // @ts-expect-error Core-only executors cannot accept HTTP scope options.
+  local.scope({ path: '/files' });
+  // @ts-expect-error A Core-only scope still checks declarations against its executor.
+  local.scope({}).endpoint({ method: 'invalid' });
+  void listed;
+}
+await scopedApi.dispose();
+
+type QualifiedDefinition<Parent, Local> = Local & {
+  readonly qualified: Parent extends string ? `${Parent}.${string}` : string;
+};
+
+interface NamespaceScope extends ScopeTypes {
+  readonly options: { readonly namespace: string };
+  readonly context: string;
+  readonly declaration: { readonly method: string };
+  readonly effective: QualifiedDefinition<this['parent'], this['definition']>;
+  readonly composed: this['options'] extends { readonly namespace: infer Name extends string }
+    ? this['parent'] extends string ? `${this['parent']}.${Name}` : Name : never;
+}
+interface NamedTypes extends EndpointTypes {
+  readonly input: void;
+  readonly output: string;
+}
+type NamedDefinition = { readonly method: string; readonly qualified?: string };
+const namespaced: Executor<NamedDefinition, NamedTypes, Record<never, never>, NamespaceScope> = {
+  scope: {
+    rootContext: () => '',
+    composeScope: (parent, { namespace }) => [parent, namespace].filter(Boolean).join('.'),
+    resolveDefinition: (context, { method }) => ({ method, qualified: `${context}.${method}` }),
+  },
+  prepare: ({ method, qualified }) => ({
+    execute(_input, context) { context.succeed(qualified ?? method); },
+  }),
+};
+const remote = host(namespaced);
+const storage = remote.scope({ namespace: 'storage' }).scope({ namespace: 'documents' });
+const stored = storage.endpoint({ method: 'get' });
+const qualified: `storage.documents.${string}` = stored.definition.qualified;
+assert.equal(qualified, 'storage.documents.get');
+assert.equal(await stored(), qualified);
+assert.equal(await storage({ method: 'list' }), 'storage.documents.list');
+await remote.dispose();
+
+function checkWidenedPath(path: string) {
+  const route = documents.endpoint({ method: 'GET', path });
+  // @ts-expect-error A widened local path preserves the known mandatory projectId.
+  route({ active: true });
+  route({ projectId: '42', active: true });
+  const withSuffix = documents.endpoint({ method: 'GET', path: '?format=json' });
+  const suffixPath: '/projects/:projectId/docs?format=json' = withSuffix.definition.path;
+  const withHeaders = documents.endpoint({ method: 'GET', headers: new Headers({ x: '1' }) });
+  const header: string = withHeaders.definition.headers.x;
+  const legacyExecutor: Executor<import('apiit/http').HttpDefinition, import('apiit/http').HttpTypes>
+    = http({ middleware: [] });
+  void [suffixPath, header, legacyExecutor];
+}
+void checkWidenedPath;

@@ -64,14 +64,14 @@ type QueryFields<D> = D extends { query: infer Q } ? QueryInput<Q> : object;
 type HeaderInput<D> = D extends { headerParams: infer H }
   ? { [K in keyof H]?: string | number | boolean } : object;
 
-type Fields<D> = PathInput<D> & QueryFields<D> & HeaderInput<D>;
+export type HttpFields<D> = PathInput<D> & QueryFields<D> & HeaderInput<D>;
 
-type WithFields<D, Input> = keyof Fields<D> extends never ? Input : Fields<D> & Input;
+type WithFields<D, Input> = keyof HttpFields<D> extends never ? Input : HttpFields<D> & Input;
 
 type HttpInput<D> = D extends { select: (input: infer T) => unknown } ? WithFields<D, T>
   : D extends { body: BodyCodec<never> } | { bodyFrom: BodySource } ? WithFields<D, BodyInput<D>>
-    : keyof Fields<D> extends never ? Record<string, unknown> | undefined
-      : Record<never, never> extends Fields<D> ? Fields<D> | undefined : Fields<D>;
+    : keyof HttpFields<D> extends never ? Record<string, unknown> | undefined
+      : Record<never, never> extends HttpFields<D> ? HttpFields<D> | undefined : HttpFields<D>;
 
 type HttpOutput<D, Raw> = D extends { response: RawResponseCodec } ? Raw
   : D extends { response: StreamingResponseCodec<infer T> } ? ReadableStream<T>

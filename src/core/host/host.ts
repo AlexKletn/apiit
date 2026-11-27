@@ -1,7 +1,7 @@
 import { attachExecutionControls } from '../execution/execution-controls.js';
 import { extendFacade } from '../endpoint/extend-facade.js';
 import {
-  createEndpoint, DefinitionOptions, EndpointFactory, Operation,
+  DefinitionOptions, EndpointFactory, Operation,
 } from '../endpoint/endpoint.js';
 import {
   createExecution, Execution, ExecutionOptions, ExecutionState,
@@ -14,6 +14,10 @@ import {
 
 import type { Middleware } from '../middleware/middleware.js';
 import { InvocationPreparation, runExecution } from '../execution/run-execution.js';
+
+import type { ScopeFactory } from '../scope/scope.js';
+import { createScopeContext } from '../scope/create-scope-context.js';
+import type { CoreScopeTypes, ScopeTypes } from '../scope/scope-composition.js';
 
 export type HostState = 'active' | 'disposing' | 'disposed';
 
@@ -37,13 +41,17 @@ export type HostEvents = Record<`execution:${'created' | 'completed' | 'failed' 
   state: { previous: HostState; current: HostState };
 };
 
-export type Host<D extends object, F extends EndpointTypes, X extends object> = {
+export type Host<
+  D extends object, F extends EndpointTypes, X extends object,
+  S extends ScopeTypes = CoreScopeTypes<D>,
+> = {
   <const T extends D & DefinitionOptions>(
     definition: T & Contract<F, T>['validation'],
     ...args: InvocationArgs<Contract<F, T>['input']>
   ): Operation<Contract<F, T>>;
-  readonly endpoint: EndpointFactory<D, F, X>;
-  readonly executor: Executor<D, F, X>;
+  readonly endpoint: EndpointFactory<D, F, X, Host<D, F, X, S>>;
+  readonly scope: ScopeFactory<F, S, unknown, Host<D, F, X, S>>;
+  readonly executor: Executor<D, F, X, S>;
   readonly options: HostOptions;
   readonly state: HostState;
   dispose(): Promise<void>;
@@ -59,10 +67,13 @@ function diagnosticMessage(cause: unknown): string {
 let nextId = 0;
 
 /** Creates a callable host bound to a protocol executor. */
-export function host<D extends object, F extends EndpointTypes, X extends object>(
-  executor: Executor<D, F, X>,
+export function host<
+  D extends object, F extends EndpointTypes, X extends object,
+  S extends ScopeTypes = CoreScopeTypes<D>,
+>(
+  executor: Executor<D, F, X, S>,
   options: HostOptions = {},
-): Host<D, F, X> {
+): Host<D, F, X, S> {
   if (typeof executor?.prepare !== 'function') {
     throw new TypeError('Executor must provide a prepare function');
   }
@@ -125,6 +136,7 @@ export function host<D extends object, F extends EndpointTypes, X extends object
     executionOptions: ExecutionOptions = {},
     middleware: readonly Middleware[] = [],
   ): Operation<C> {
+    const unavailable = state !== 'active';
     const prepared = 'prepared' in preparation ? preparation.prepared : undefined;
     const chain = [...settings.middleware, ...Array.from(registered, (entry) => entry.middleware),
       ...middleware];
@@ -144,7 +156,9 @@ export function host<D extends object, F extends EndpointTypes, X extends object
     const result = execution as Operation<C>;
     let abortIfNeeded: (() => void) | undefined;
     try {
-      abortIfNeeded = attachExecutionControls(executionOptions, execution, context);
+      if (!unavailable) {
+        abortIfNeeded = attachExecutionControls(executionOptions, execution, context);
+      }
       if (state === 'active' && prepared?.extendExecution) {
         const resources = Object.freeze({ signal: context.signal, onCleanup: context.onCleanup });
         const observation = Object.freeze({ result: execution.result });
@@ -157,7 +171,13 @@ export function host<D extends object, F extends EndpointTypes, X extends object
     publish(() => operation.publishCreated(() => {
       events.emit('execution:created', execution);
       try {
-        abortIfNeeded?.();
+        if (unavailable) {
+          const cause = 'failure' in preparation
+            ? preparation.failure : new Error('Host is not active');
+          context.fail(cause, 'preparation');
+        } else {
+          abortIfNeeded?.();
+        }
       } catch (cause) {
         context.fail(cause, 'preparation');
       }
@@ -169,30 +189,18 @@ export function host<D extends object, F extends EndpointTypes, X extends object
     return result;
   }
 
-  function endpoint<const T extends D & DefinitionOptions>(definition: T) {
+  function assertActive() {
     if (state !== 'active') throw new Error('Host is not active');
-    return createEndpoint<D, F, T>(definition, facade, executor, invoke);
   }
 
-  const call = <const T extends D & DefinitionOptions>(
-    definition: T,
-    input: Contract<F, T>['input'],
-    executionOptions?: ExecutionOptions,
-  ) => {
-    let preparedEndpoint: ReturnType<typeof endpoint<T>>;
-    try {
-      preparedEndpoint = endpoint(definition);
-    } catch (cause) {
-      return invoke<Contract<F, T>>({ failure: cause }, input, executionOptions);
-    }
-    return preparedEndpoint(input, executionOptions);
-  };
+  const root = createScopeContext<D, F, X, S>({
+    owner: () => facade, executor, assertActive, invoke,
+  });
 
-  facade = Object.defineProperties(call, {
+  facade = Object.defineProperties(root, {
     executor: { value: executor },
     options: { value: settings },
     state: { get: () => state },
-    endpoint: { value: endpoint },
     dispose: { value: dispose },
     use: {
       value(middleware: Middleware) {
@@ -206,5 +214,5 @@ export function host<D extends object, F extends EndpointTypes, X extends object
   extendFacade(facade, events.subscriber);
   extendFacade(facade, executor.extensions);
   // Properties defined above implement the callable public facade.
-  return Object.freeze(facade) as unknown as Host<D, F, X>;
+  return Object.freeze(facade) as unknown as Host<D, F, X, S>;
 }

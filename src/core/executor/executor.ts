@@ -1,3 +1,4 @@
+import type { CoreScopeTypes, ScopeComposition, ScopeTypes } from '../scope/scope-composition.js';
 import type { ExecutionError } from '../execution/execution-error.js';
 import type { Execution, ExecutionContext, ExecutionOptions } from '../execution/execution.js';
 
@@ -50,8 +51,12 @@ export type Executor<
   Definition extends object,
   F extends EndpointTypes,
   Extensions extends object = Record<never, never>,
+  S extends ScopeTypes = CoreScopeTypes<Definition>,
 > = {
-  prepare<D extends Definition>(definition: Readonly<D>): PreparedEndpoint<Contract<F, D>>;
+  prepare<D extends Definition>(
+    definition: Readonly<D>, scope?: S['context'],
+  ): PreparedEndpoint<Contract<F, D>>;
+  readonly scope?: ScopeComposition<Definition, S>;
   readonly extensions?: Extensions;
   dispose?(): void | Promise<void>;
 } & RequiredExtensions<Extensions, { readonly extensions?: Extensions }>;

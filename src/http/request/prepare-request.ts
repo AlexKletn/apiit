@@ -4,7 +4,7 @@ import type { HttpDefinition, HttpOptions } from '../executor/http-contract.js';
 import type { HttpRequest } from '../ports/transport.js';
 import { compileBodySource } from './body-source.js';
 import { compilePath } from './path-template.js';
-import { compileQuery } from './query-field.js';
+import { compileHttpParameters } from './http-parameters.js';
 
 function fields(input: unknown): Record<string, unknown> {
   const data: Record<string, unknown> = Object.create(null);
@@ -29,20 +29,6 @@ function queryValue(params: URLSearchParams, key: string, value: unknown) {
   params.append(key, String(value));
 }
 
-function compileHeaders(declaration: Readonly<Record<string, unknown>>) {
-  return Object.entries(declaration).map(([key, name]) => {
-    if (typeof name !== 'string') throw new TypeError(`Invalid header declaration: ${key}`);
-    // Use the platform's header-name grammar during endpoint preparation.
-    const probe = new Headers();
-    try {
-      probe.set(name, '');
-    } catch (cause) {
-      throw new TypeError(`Invalid header declaration: ${key}`, { cause });
-    }
-    return { key, name: name.toLowerCase() };
-  });
-}
-
 export function prepareRequest(definition: HttpDefinition, options: HttpOptions) {
   const method = definition.method.toUpperCase();
   const { path } = definition;
@@ -50,22 +36,11 @@ export function prepareRequest(definition: HttpDefinition, options: HttpOptions)
   // The declaration ties the selector to the codec, but external data still needs validation.
   const codec = (definition.body ?? json<unknown>()) as BodyCodec<unknown>;
   const template = compilePath(path);
-  const query = compileQuery(definition.query ?? {});
-  const headerParams = compileHeaders(definition.headerParams ?? {});
-  const keys = [
-    ...template.keys, ...query.map(({ key }) => key), ...headerParams.map(({ key }) => key),
-  ];
+  const { query, headerParams, keys } = compileHttpParameters(definition, template.keys);
   if (!/^[!#$%&'*+.^_`|~\w-]+$/.test(method)) throw new TypeError('Invalid HTTP method');
   const noBody = method === 'GET' || method === 'HEAD';
-  if (new Set(keys).size !== keys.length) throw new TypeError('Conflicting HTTP parameters');
   if (noBody && (definition.body || select || bodyFrom)) throw new TypeError(`${method} cannot have a body`);
   const readBody = compileBodySource(bodyFrom, select, keys);
-  const queryNames = query.map(({ name }) => name);
-  const headerNames = headerParams.map(({ name }) => name);
-  if (new Set(queryNames).size !== queryNames.length
-    || new Set(headerNames).size !== headerNames.length) {
-    throw new TypeError('Conflicting HTTP parameter names');
-  }
   const baseURL = options.baseURL?.replace(/\/$/, '') ?? '';
   const headers = new Headers(options.headers);
   new Headers(definition.headers).forEach((value, key) => headers.set(key, value));

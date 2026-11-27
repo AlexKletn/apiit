@@ -44,6 +44,57 @@ application contract. Pass a validator to `json(validate)` to check the decoded
 value. A validator failure is reported as `validation`, with the original
 error in `cause`.
 
+## Scopes
+
+Use `scope()` to reuse configuration across a branch of endpoints. Scopes can
+be nested and share the root Host's executor, events, and disposal.
+
+```ts
+const documents = api
+  .scope({ path: '/projects/:projectId' })
+  .scope({ path: '/documents' });
+
+const getDocument = documents.endpoint({
+  method: 'GET',
+  path: '/:documentId',
+  response: json<{ title: string }>(),
+});
+
+const document = await getDocument({ projectId: '42', documentId: '10' });
+```
+
+The endpoint exposes its effective `definition` and the root `host`. The path
+parameters from both the scopes and endpoint are part of the same input. Omit
+the endpoint path to use the scope path as is. A leading slash on a child path
+still appends to the parent. Joining paths removes duplicate slashes at the
+join, preserves internal slashes and keeps the last segment's trailing slash.
+Repeated parameter names use the same input value. A scope path accepts URL
+path segments only. An endpoint may still include a literal query or fragment.
+
+HTTP scopes inherit static `headers`, `query`, and `headerParams`. Closer
+static headers take precedence, with case-insensitive names. Mappings are
+additive and conflicting input fields or wire names fail during declaration.
+`requirements: { fullDuplex: true, trailers: true }` can require either HTTP
+feature for a branch. The executor checks transport support when creating the
+scope and applies the flags to each endpoint's definition.
+
+Scope `middleware` adds Core middleware between Host and endpoint middleware.
+HTTP `protocol.middleware` runs after the middleware configured on the HTTP
+executor, in outer-to-inner scope order. Scope policies are captured when the
+scope is created. Changes made through `host.use()` affect subsequent calls,
+including calls to existing scoped endpoints.
+
+Call `scope(definition, input, options)` to execute an operation directly.
+Disposing the Host cancels active work across all scopes. Creating scopes or
+endpoints after disposal starts throws. Calling an existing endpoint returns
+a failed execution.
+
+Custom executors can implement the `ScopeComposition` SPI. Use the fourth
+generic argument of `Executor` to describe protocol options and type
+projections with `ScopeTypes`. The port derives each context from its parent
+and resolves the local declaration before `prepare(definition, context)`.
+Without the port, scopes can still compose Core middleware.
+
 ## Execution
 
 Calling an endpoint starts an execution in the next microtask. Await the

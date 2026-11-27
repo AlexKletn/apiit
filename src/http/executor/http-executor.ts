@@ -3,6 +3,8 @@ import type {
 } from '../../core/index.js';
 import { iterateStream } from '../../streams/index.js';
 import { HttpSend, sendWithMiddleware } from '../middleware/http-middleware.js';
+import { createHttpScopeComposition } from '../scope/compose-http-scope.js';
+import type { HttpScopeContext, HttpScopeTypes } from '../scope/http-scope.js';
 import type { HttpRequest, HttpTransport } from '../ports/transport.js';
 import { prepareRequest } from '../request/prepare-request.js';
 import { isHttpError } from '../response/http-error.js';
@@ -25,7 +27,7 @@ function validateRequestBody(request: HttpRequest, capabilities: HttpTransport['
 export function createHttpExecutor(
   options: HttpOptions,
   transport: HttpTransport,
-): Executor<HttpDefinition, HttpTypes> {
+): Executor<HttpDefinition, HttpTypes, Record<never, never>, HttpScopeTypes> {
   const settings = { ...options, headers: new Headers(options.headers) };
   let disposal: Promise<void> | undefined;
   const middleware = [...settings.middleware ?? []];
@@ -35,8 +37,9 @@ export function createHttpExecutor(
     return transport.send(request);
   };
 
-  function prepare<D extends HttpDefinition>(definition: Readonly<D>):
+  function prepare<D extends HttpDefinition>(definition: Readonly<D>, scope?: HttpScopeContext):
   PreparedEndpoint<Contract<HttpTypes, D>> {
+    const chain = scope ? [...middleware, ...scope.middleware] : middleware;
     const route = prepareRequest(definition, settings);
     const { fullDuplex, trailers } = definition;
     const trailerExtensions = new WeakMap<AbortSignal, ReturnType<typeof createResponseTrailers>>();
@@ -72,7 +75,7 @@ export function createHttpExecutor(
       }
 
       const retry = definition.allowRetry === true;
-      const outcome = await sendWithMiddleware(request, middleware, send, context.onCleanup, retry);
+      const outcome = await sendWithMiddleware(request, chain, send, context.onCleanup, retry);
       if ('kind' in outcome) {
         if (!context.signal.aborted) context.fail(outcome.cause, outcome.kind);
         return;
@@ -118,9 +121,11 @@ export function createHttpExecutor(
     return contract as unknown as PreparedEndpoint<Contract<HttpTypes, D>>;
   }
 
-  if (settings.transportOwnership !== 'host') return { prepare };
+  const scope = createHttpScopeComposition(transport.capabilities);
+  if (settings.transportOwnership !== 'host') return { prepare, scope };
   return {
     prepare,
+    scope,
     dispose() {
       disposal ??= Promise.resolve().then(() => transport.dispose?.());
       return disposal;
