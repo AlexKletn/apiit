@@ -1,9 +1,11 @@
+/** Describes a typed query input field and how it maps to a URL parameter. */
 export interface QueryField<T> {
   readonly name?: string;
   readonly optional?: boolean;
   accepts(value: unknown): value is T;
 }
 
+/** Shorthand or typed declaration for a field mapped into the URL query string. */
 export type QueryDeclaration = string | true | QueryField<unknown>;
 
 type QueryValue<Q> = Q extends QueryField<infer T> ? T

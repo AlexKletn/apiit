@@ -2,8 +2,10 @@ import type { HttpRequest, HttpResponse } from '../ports/transport.js';
 import { createAttemptSender } from './attempt-sender.js';
 import { linkRequestSignal } from './request-signal.js';
 
+/** Sends a prepared request through the remaining HTTP middleware and transport. */
 export type HttpSend = (request: HttpRequest) => Promise<HttpResponse>;
 
+/** Wraps a prepared HTTP exchange and can modify the request or response. */
 export type HttpMiddleware = (
   request: HttpRequest,
   next: HttpSend,

@@ -1,3 +1,9 @@
+/**
+ * HTTP endpoint declarations, request and response codecs, and transport contracts.
+ *
+ * @module
+ */
+
 import type { Executor } from '../core/index.js';
 import { fetchTransport } from './adapters/fetch/index.js';
 import {

@@ -1,3 +1,4 @@
+/** Configures the per-record size limit for text-based streaming codecs. */
 export interface TextRecordOptions {
   /** Maximum decoded record size in UTF-16 code units. Defaults to 1,048,576. */
   readonly maxRecordCodeUnits?: number;

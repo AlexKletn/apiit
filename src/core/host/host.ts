@@ -19,8 +19,10 @@ import type { ScopeFactory } from '../scope/scope.js';
 import { createScopeContext } from '../scope/create-scope-context.js';
 import type { CoreScopeTypes, ScopeTypes } from '../scope/scope-composition.js';
 
+/** Lifecycle stage of a Host, including disposal while active executions settle. */
 export type HostState = 'active' | 'disposing' | 'disposed';
 
+/** A failure reported by an observer, cleanup handler, or executor. */
 export interface Diagnostic {
   readonly severity: 'error';
   readonly source: 'observer' | 'cleanup' | 'executor';
@@ -30,6 +32,7 @@ export interface Diagnostic {
   readonly executionId?: string;
 }
 
+/** Shared invocation middleware and diagnostic handling for a Host. */
 export interface HostOptions {
   readonly middleware?: readonly Middleware[];
   readonly diagnostics?: (diagnostic: Diagnostic) => unknown;
@@ -37,10 +40,12 @@ export interface HostOptions {
 
 type Outcome = Extract<ExecutionState, 'completed' | 'failed' | 'cancelled'>;
 
+/** Host lifecycle events and invocation events across the Host and its scopes. */
 export type HostEvents = Record<`execution:${'created' | 'completed' | 'failed' | 'cancelled'}`, Execution<unknown>> & {
   state: { previous: HostState; current: HostState };
 };
 
+/** Owns a protocol executor and the lifecycle of the endpoints and scopes created through it. */
 export type Host<
   D extends object, F extends EndpointTypes, X extends object,
   S extends ScopeTypes = CoreScopeTypes<D>,

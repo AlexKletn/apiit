@@ -3,6 +3,7 @@ import { stream } from './stream.js';
 import { TextRecordOptions, textRecordLimit } from './text-record-limit.js';
 import { textRecordStream } from './text-record-stream.js';
 
+/** A parsed server-sent event passed to the caller’s mapping function. */
 export interface ServerSentEvent {
   readonly data: string;
   readonly event: string;

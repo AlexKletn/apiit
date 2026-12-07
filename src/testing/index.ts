@@ -1,3 +1,9 @@
+/**
+ * Test helpers for running HTTP endpoints against in-memory transport handlers.
+ *
+ * @module
+ */
+
 import type { HttpRequest, HttpResponse, HttpTransport } from '../http/ports/transport.js';
 
 /** Creates an HTTP transport backed by a deterministic test handler. */

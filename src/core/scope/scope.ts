@@ -10,6 +10,7 @@ export interface ScopeOptions {
   readonly middleware?: readonly Middleware[];
 }
 
+/** Creates a child scope with options composed with its parent. */
 export type ScopeFactory<F extends EndpointTypes, S extends ScopeTypes, Context, Owner> =
   <const Options extends S['options'] & ScopeOptions>(
     options: Options & Record<Exclude<keyof Options, keyof (S['options'] & ScopeOptions)>, never>,

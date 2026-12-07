@@ -1,5 +1,6 @@
 import type { ResponseCodec } from './response-codec.js';
 
+/** Selects the transport-specific raw response type as the execution result. */
 export interface RawResponseCodec extends ResponseCodec<unknown> {
   readonly rawResponse: true;
   readonly transfersBody: true;

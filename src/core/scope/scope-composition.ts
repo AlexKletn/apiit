@@ -28,6 +28,7 @@ export interface ScopeComposition<D extends object, S extends ScopeTypes> {
   resolveDefinition(context: S['context'], local: Readonly<S['declaration']>): D;
 }
 
+/** Scope type mapping for executors that use only core middleware inheritance. */
 export interface CoreScopeTypes<D extends object> extends ScopeTypes {
   readonly options: Record<never, never>;
   /** Retains the endpoint declaration when only Core middleware is scoped. */

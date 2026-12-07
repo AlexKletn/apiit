@@ -9,6 +9,7 @@ import type { BodySource } from '../request/body-source.js';
 import type { PathKeys } from '../request/path-template.js';
 import type { QueryDeclaration, QueryInput } from '../request/query-field.js';
 
+/** An HTTP endpoint declaration with URL bindings, body codecs, and transport requirements. */
 export interface HttpDefinition {
   readonly method: string;
   readonly path: string;
@@ -35,6 +36,7 @@ export interface ExplicitHttpDefinition extends HttpDefinition {
   readonly select?: never;
 }
 
+/** Defaults and transport configuration shared by endpoints of an HTTP executor. */
 export interface HttpOptions<Raw = unknown> {
   readonly baseURL?: string;
   readonly credentials?: RequestCredentials;
@@ -77,6 +79,7 @@ type HttpOutput<D, Raw> = D extends { response: RawResponseCodec } ? Raw
   : D extends { response: StreamingResponseCodec<infer T> } ? ReadableStream<T>
     : D extends { response: ResponseCodec<infer T> } ? T : unknown;
 
+/** HTTP-specific endpoint metadata and URL construction using the endpoint’s typed input. */
 export interface HttpEndpoint<D> {
   readonly method: string;
   readonly path: string;
@@ -85,6 +88,7 @@ export interface HttpEndpoint<D> {
     : [input: HttpInput<D>]): string;
 }
 
+/** Upload and download progress events exposed by HTTP executions. */
 export type HttpEvents = {
   'progress:download': HttpProgress;
   'progress:upload': HttpProgress;
@@ -95,6 +99,7 @@ type StreamExtension<D> = D extends { response: StreamingResponseCodec<infer T> 
 type TrailerExtension<D> = D extends { trailers: true }
   ? { readonly trailers: Promise<Headers> } : Record<never, never>;
 
+/** Derives the HTTP endpoint contract from its declaration and raw response type. */
 export interface HttpTypes<Raw = unknown> extends EndpointTypes {
   readonly explicitDefinition: ExplicitHttpDefinition;
   readonly input: HttpInput<this['definition']>;

@@ -1,7 +1,15 @@
+/**
+ * Execution contracts and iteration for APIs that return streams.
+ *
+ * @module
+ */
+
 import type { Execution } from '../core/index.js';
 
+/** An execution whose result is a readable stream and whose chunks can be iterated directly. */
 export interface StreamExecution<T> extends Execution<ReadableStream<T>>, AsyncIterable<T> {}
 
+/** A streaming execution with a writable stream for sending input. */
 export interface DuplexExecution<Input, Output> extends StreamExecution<Output> {
   readonly writable: WritableStream<Input>;
 }

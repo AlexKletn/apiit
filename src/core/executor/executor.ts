@@ -16,8 +16,10 @@ export interface EndpointTypes {
   readonly execution: object;
 }
 
+/** Binds an executor’s type mapping to a concrete endpoint declaration. */
 export type Contract<F extends EndpointTypes, D> = F & { readonly definition: D };
 
+/** Arguments for a call, with optional input when its type permits omission. */
 export type InvocationArgs<Input> = [Input] extends [void]
   ? [input?: undefined, options?: ExecutionOptions]
   : undefined extends Input
@@ -40,6 +42,7 @@ type ExecutionExtensionFactory<C extends EndpointTypes> = (
   resources: ExecutionExtensionContext,
 ) => C['execution'];
 
+/** Executable protocol behavior and extension hooks for a prepared endpoint. */
 export type PreparedEndpoint<C extends EndpointTypes> = {
   execute(input: C['input'], context: ExecutionContext<C['output'], C['events']>):
   void | Promise<void>;
@@ -47,6 +50,7 @@ export type PreparedEndpoint<C extends EndpointTypes> = {
 & RequiredExtensions<C['endpoint'], { readonly extensions?: C['endpoint'] }>
 & RequiredExtensions<C['execution'], { extendExecution?: ExecutionExtensionFactory<C> }>;
 
+/** Prepares endpoints and can supply protocol scopes and manage disposable resources. */
 export type Executor<
   Definition extends object,
   F extends EndpointTypes,

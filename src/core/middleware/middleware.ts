@@ -1,5 +1,6 @@
 import type { Execution } from '../execution/execution.js';
 
+/** Per-call context passed to core middleware. */
 export interface Invocation {
   readonly execution: Readonly<Pick<Execution<unknown>,
   'id' | 'state' | 'signal' | 'error' | 'result' | 'completed' | 'on' | 'off' | 'once'
@@ -7,6 +8,7 @@ export interface Invocation {
   readonly metadata: Map<PropertyKey, unknown>;
 }
 
+/** Wraps an invocation and can perform work before or after calling the next handler. */
 export type Middleware = (context: Invocation, next: () => Promise<void>) => void | Promise<void>;
 
 export async function composeMiddleware(

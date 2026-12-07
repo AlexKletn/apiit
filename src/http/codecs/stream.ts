@@ -1,6 +1,7 @@
 import type { BodyCodec } from './body-codec.js';
 import type { StreamingResponseCodec } from './response-codec.js';
 
+/** Sends or receives a stream of bytes as the HTTP body. */
 export function stream(): BodyCodec<ReadableStream<Uint8Array>>
 & StreamingResponseCodec<Uint8Array> {
   return {

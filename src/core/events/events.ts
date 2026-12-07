@@ -1,5 +1,7 @@
+/** Receives the payload for a published event. */
 export type Handler<T> = (value: T) => unknown;
 
+/** Registers and removes handlers for typed events. */
 export type Subscriber<Events extends object> = {
   on<K extends keyof Events>(event: K, handler: Handler<Events[K]>): () => void;
   once<K extends keyof Events>(event: K, handler: Handler<Events[K]>): () => void;

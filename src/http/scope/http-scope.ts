@@ -68,6 +68,7 @@ type EffectiveHttpDefinition<Parent, Local> = Local extends object
   }
   : never;
 
+/** Maps inherited HTTP scope options into effective declarations and endpoint input types. */
 export interface HttpScopeTypes extends ScopeTypes {
   readonly context: HttpScopeContext;
   readonly options: HttpScopeOptions;

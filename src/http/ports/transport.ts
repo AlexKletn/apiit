@@ -1,3 +1,4 @@
+/** Bytes transferred so far and the total size when known. */
 export interface HttpProgress {
   /** Bytes transferred for the current attempt. */
   readonly loaded: number;
@@ -5,6 +6,7 @@ export interface HttpProgress {
   readonly total?: number;
 }
 
+/** A prepared request with cancellation and transport requirements. */
 export interface HttpRequest {
   readonly url: string;
   readonly method: string;
@@ -17,6 +19,7 @@ export interface HttpRequest {
   readonly onUploadProgress?: (progress: HttpProgress) => void;
 }
 
+/** A transport response with a byte stream, raw result, and optional exchange promises. */
 export interface HttpResponse<Raw = unknown> {
   readonly status: number;
   readonly headers: Headers;
@@ -28,6 +31,7 @@ export interface HttpResponse<Raw = unknown> {
   readonly requestCompleted?: Promise<void>;
 }
 
+/** Sends prepared HTTP requests and declares the features the executor can require. */
 export interface HttpTransport<Raw = unknown> {
   readonly capabilities: {
     readonly requestStreaming: boolean;

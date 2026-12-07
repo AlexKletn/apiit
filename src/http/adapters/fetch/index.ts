@@ -1,3 +1,9 @@
+/**
+ * Fetch transport for HTTP executors on runtimes that provide the Fetch API.
+ *
+ * @module
+ */
+
 import type { HttpTransport } from '../../ports/transport.js';
 
 function supportsStreamingUpload() {

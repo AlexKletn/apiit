@@ -2,6 +2,7 @@ import { ExecutionError } from '../../core/index.js';
 import { text } from '../codecs/text.js';
 import type { HttpResponse } from '../ports/transport.js';
 
+/** An unsuccessful HTTP response with status, headers, and any decoded error data. */
 export class HttpError extends ExecutionError<'protocol'> {
   constructor(
     id: string,

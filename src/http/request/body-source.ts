@@ -1,3 +1,4 @@
+/** Selects the entire endpoint input or one named field for the request body. */
 export type BodySource = 'input' | { readonly field: string };
 
 export function compileBodySource(

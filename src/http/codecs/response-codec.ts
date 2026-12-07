@@ -1,5 +1,6 @@
 import type { HttpResponse } from '../ports/transport.js';
 
+/** Decodes an HTTP response into a typed result. */
 export interface ResponseCodec<T> {
   readonly streaming?: false;
   readonly transfersBody?: boolean;
@@ -7,6 +8,7 @@ export interface ResponseCodec<T> {
   decode(response: HttpResponse): T | Promise<T>;
 }
 
+/** Decodes a response into a stream whose consumption is tracked by the execution. */
 export interface StreamingResponseCodec<T> extends Omit<ResponseCodec<ReadableStream<T>>, 'streaming'> {
   readonly streaming: true;
   readonly transfersBody?: false;

@@ -1,5 +1,6 @@
 import type { ExecutionError } from './execution-error.js';
 
+/** Releases resources owned by an invocation and receives the failure when one occurred. */
 export type ExecutionCleanup = (failure?: ExecutionError) => void | Promise<void>;
 
 export function createExecutionCleanup(report: (cause: unknown) => void) {

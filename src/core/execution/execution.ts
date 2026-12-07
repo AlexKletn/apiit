@@ -3,8 +3,10 @@ import { createPublicationQueue } from '../events/publication-queue.js';
 import { createExecutionCleanup, ExecutionCleanup } from './execution-cleanup.js';
 import { ExecutionError, ExecutionErrorKind, executionFailure } from './execution-error.js';
 
+/** The current stage of an invocation, from pending through a terminal outcome. */
 export type ExecutionState = 'pending' | 'running' | 'completed' | 'failed' | 'cancelled';
 
+/** Lifecycle event payloads shared by all executions. */
 export interface ExecutionEvents<T, Failure extends ExecutionError = ExecutionError> {
   state: { previous: ExecutionState; current: ExecutionState };
   result: T;
@@ -20,12 +22,14 @@ type ExecutionEventMap<T, Events extends object, Failure extends ExecutionError>
   ExecutionEvents<T, Failure>
   & Omit<Events, LifecycleEvent>;
 
+/** Cancellation and timeout settings for an individual invocation. */
 export interface ExecutionOptions {
   readonly signal?: AbortSignal;
   /** Maximum execution duration in milliseconds. */
   readonly timeout?: number;
 }
 
+/** An awaitable invocation that exposes result availability, full completion, and cancellation. */
 export interface Execution<
   T,
   Events extends object = Record<never, never>,
@@ -40,6 +44,7 @@ export interface Execution<
   cancel(reason?: unknown): void;
 }
 
+/** Lets an executor settle an invocation, emit events, and register cleanup. */
 export interface ExecutionContext<T, Events extends object = Record<never, never>> {
   readonly id: string;
   readonly signal: AbortSignal;
