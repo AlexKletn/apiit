@@ -1,0 +1,16 @@
+{
+  "name": "@obscur/apiit",
+  "version": "0.2.0",
+  "license": "MIT",
+  "exports": {
+    ".": "./src/index.ts",
+    "./core": "./src/core/index.ts",
+    "./http": "./src/http/index.ts",
+    "./http/fetch": "./src/http/adapters/fetch/index.ts",
+    "./streams": "./src/streams/index.ts",
+    "./testing": "./src/testing/index.ts"
+  },
+  "publish": {
+    "include": ["jsr.json", "package.json", "LICENSE", "README.md", "src/**/*.ts"]
+  }
+}

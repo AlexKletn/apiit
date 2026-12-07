@@ -7,7 +7,9 @@ export interface DuplexExecution<Input, Output> extends StreamExecution<Output> 
 }
 
 /** Iterates the same stream delivered as the execution result. */
-export async function* iterateStream<T>(result: Promise<ReadableStream<T>>) {
+export async function* iterateStream<T>(
+  result: Promise<ReadableStream<T>>,
+): AsyncGenerator<Awaited<T>, void, unknown> {
   const reader = (await result).getReader();
   let ended = false;
   try {
