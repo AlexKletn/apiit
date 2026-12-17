@@ -1,3 +1,20 @@
+# [2.0.0](https://github.com/AlexKletn/apiit/compare/v1.4.0...v2.0.0) (2026-12-17)
+
+
+* feat!: replace the client API with Apiit 2.0 ([b785b79](https://github.com/AlexKletn/apiit/commit/b785b798cc9cfcf8b743fad9bcc2cfcdeff01401))
+* feat!: replace Axios with native Fetch ([d2ece35](https://github.com/AlexKletn/apiit/commit/d2ece35410242a997c2b04b1c8fb584f3d54cde2))
+
+
+### Features
+
+* **scope:** add nested execution scopes ([5409425](https://github.com/AlexKletn/apiit/commit/540942509bd18576caac1ec56e019caf5ca3380f))
+
+
+### BREAKING CHANGES
+
+* Create hosts with host(http(options)), declare callable endpoints, and consume managed executions. The package now ships native ESM with protocol-specific entry points.
+* createHost now accepts Fetch options in place of an Axios instance. Upload progress events have been removed.
+
 # [1.4.0](https://github.com/AlexKletn/apiit/compare/v1.3.0...v1.4.0) (2024-07-29)
 
 

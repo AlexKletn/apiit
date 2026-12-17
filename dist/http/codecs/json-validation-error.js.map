@@ -1,0 +1,1 @@
+{"version":3,"file":"json-validation-error.js","sourceRoot":"","sources":["../../../src/http/codecs/json-validation-error.ts"],"names":[],"mappings":"AAAA,MAAM,OAAO,mBAAoB,SAAQ,KAAK;IAC5C,YAAY,KAAc;QACxB,KAAK,CAAC,iCAAiC,EAAE,EAAE,KAAK,EAAE,CAAC,CAAC;IACtD,CAAC;CACF"}
