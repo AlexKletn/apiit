@@ -1,6 +1,6 @@
 {
   "name": "apiit",
-  "version": "0.2.0",
+  "version": "2.0.0",
   "description": "Typed API endpoints with pluggable protocol executors",
   "keywords": [
     "api",
